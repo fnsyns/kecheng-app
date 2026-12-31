@@ -38,6 +38,11 @@ struct GlassCard<Content: View>: View {
     @ViewBuilder var content: Content
     var accent: Color
 
+    init(accent: Color, @ViewBuilder content: () -> Content) {
+        self.accent = accent
+        self.content = content()
+    }
+
     var body: some View {
         content
             .padding(20)
