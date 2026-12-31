@@ -877,7 +877,8 @@ struct ContentView: View {
                                         .overlay(Circle().stroke(.white.opacity(0.3), lineWidth: 1))
                                     if accentRaw == theme.rawValue {
                                         Image(systemName: "checkmark")
-                                            .foregroundColor(.white).bold()
+                                            .foregroundColor(.white)
+                                            .fontWeight(.bold)
                                     }
                                 }
                                 Text(theme.name).font(.caption2)
