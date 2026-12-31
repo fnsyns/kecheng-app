@@ -995,6 +995,45 @@ extension View {
 }
 
 // MARK: - 玻璃按钮样式
+
+// MARK: - 按钮流光扫过
+struct AnimatedShine: View {
+    var cornerRadius: CGFloat
+    @State private var x: CGFloat = -1.4
+    var body: some View {
+        GeometryReader { geo in
+            LinearGradient(colors: [.clear, .white.opacity(0.45), .clear],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(width: geo.size.width * 0.5)
+                .offset(x: x * geo.size.width)
+                .onAppear {
+                    withAnimation(.linear(duration: 3.0).repeatForever(autoreverses: false)) {
+                        x = 1.6
+                    }
+                }
+        }
+        .mask(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .allowsHitTesting(false)
+    }
+}
+
+// MARK: - 按钮渐变色流动(hue 旋转)
+struct AnimatedFill: View {
+    var color: Color
+    @State private var hue: Double = 0
+    var body: some View {
+        RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .fill(LinearGradient(colors: [color, color.opacity(0.72), color],
+                                 startPoint: .topLeading, endPoint: .bottomTrailing))
+            .hueRotation(.degrees(hue))
+            .onAppear {
+                withAnimation(.linear(duration: 5).repeatForever(autoreverses: true)) {
+                    hue = 28
+                }
+            }
+    }
+}
+
 struct GlassButtonStyle: ButtonStyle {
     var accent: Color
     var primary: Bool
@@ -1005,17 +1044,18 @@ struct GlassButtonStyle: ButtonStyle {
             if let c = customColor { return AnyShapeStyle(LinearGradient(colors: [c, c.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing)) }
             return primary ? AnyShapeStyle(LinearGradient(colors: [accent, accent.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing)) : AnyShapeStyle(accent.opacity(0.35))
         }()
+        let bgColor = customColor ?? (primary ? accent : accent.opacity(0.4))
         return configuration.label
             .font(.system(size: 15, weight: .semibold))
             .foregroundColor(.white)
             .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(bg)
+                AnimatedFill(color: bgColor)
+                    .overlay(AnimatedShine(cornerRadius: 16))
                     .overlay(
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
                             .stroke(.white.opacity(0.30), lineWidth: 1)
                     )
-                    .shadow(color: (customColor ?? accent).opacity(0.45), radius: 8, y: 3)
+                    .shadow(color: bgColor.opacity(0.45), radius: 8, y: 3)
             )
             .scaleEffect(configuration.isPressed ? 0.92 : 1)
             .animation(.spring(response: 0.32, dampingFraction: 0.45), value: configuration.isPressed)
