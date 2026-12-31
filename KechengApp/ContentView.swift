@@ -82,6 +82,12 @@ struct ContentView: View {
     @State private var loading = false
     @State private var tasks: [TaskInfo] = []
     @State private var showSettings = false
+    @AppStorage("xxt_user") private var xxtUser = ""
+    @AppStorage("xxt_pass") private var xxtPass = ""
+    @AppStorage("loopMode") private var loopMode = true
+    @State private var courses: [(String, String, Bool)] = []   // (id, name, selected)
+    @State private var coursePct: [(String, Int, Int, Int)] = [] // (name, done, total, pct)
+    @State private var msg = ""
 
     private var accent: Color {
         AccentTheme(rawValue: accentRaw)?.color ?? .blue
@@ -101,6 +107,8 @@ struct ContentView: View {
                     .ignoresSafeArea()
 
                 ScrollView {
+                    VStack(spacing: 18) { loginCard; startCard; if !coursePct.isEmpty { pctCard } }
+                    .jellyAppear(delay: 0.05)
                     Group {
                         if hSize == .regular {
                             // iPad: 居中双列布局
@@ -136,6 +144,150 @@ struct ContentView: View {
             .preferredColorScheme(.dark)
             .sheet(isPresented: $showSettings) { settingsSheet }
         }
+    }
+
+
+    // 登录卡
+    private var loginCard: some View {
+        GlassCard(accent: accent) {
+            VStack(alignment: .leading, spacing: 12) {
+                Label("学习通账号", systemImage: "person.fill")
+                    .font(.caption).foregroundStyle(.white.opacity(0.6))
+                TextField("手机号", text: $xxtUser)
+                    .keyboardType(.numberPad)
+                    .textFieldStyle(.plain).foregroundColor(.white)
+                    .padding(12).background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+                SecureField("密码", text: $xxtPass)
+                    .textFieldStyle(.plain).foregroundColor(.white)
+                    .padding(12).background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+            }
+        }
+    }
+
+    // 启动卡(选课+循环开关+启动)
+    private var startCard: some View {
+        GlassCard(accent: accent) {
+            VStack(alignment: .leading, spacing: 12) {
+                Label("启动刷课", systemImage: "play.fill")
+                    .font(.caption).foregroundStyle(accent)
+                Toggle(isOn: $loopMode) {
+                    Text("循环刷课(直到全部完成)").font(.subheadline).foregroundColor(.white)
+                }.tint(accent)
+
+                Button { fetchCourses() } label: {
+                    Label(courses.isEmpty ? "获取课程列表" : "重新获取", systemImage: "list.bullet")
+                        .frame(maxWidth: .infinity).padding(.vertical, 8)
+                }
+                .buttonStyle(GlassButtonStyle(accent: accent, primary: false))
+
+                ForEach(courses.indices, id: \.self) { i in
+                    Button {
+                        courses[i].2.toggle()
+                    } label: {
+                        HStack {
+                            Image(systemName: courses[i].2 ? "checkmark.circle.fill" : "circle")
+                                .foregroundColor(courses[i].2 ? accent : .white.opacity(0.4))
+                            Text(courses[i].1).font(.subheadline).foregroundColor(.white)
+                            Spacer()
+                        }
+                    }
+                }
+
+                Button { start() } label: {
+                    Label("🚀 启动任务", systemImage: "rocket.fill")
+                        .frame(maxWidth: .infinity).padding(.vertical, 12)
+                }
+                .buttonStyle(GlassButtonStyle(accent: accent, primary: true))
+                .disabled(xxtUser.isEmpty || xxtPass.isEmpty)
+
+                if !msg.isEmpty { Text(msg).font(.caption).foregroundStyle(accent) }
+            }
+        }
+    }
+
+    // 进度条卡
+    private var pctCard: some View {
+        GlassCard(accent: accent) {
+            VStack(alignment: .leading, spacing: 14) {
+                Label("课程进度", systemImage: "chart.bar.fill")
+                    .font(.caption).foregroundStyle(accent)
+                ForEach(coursePct.indices, id: \.self) { i in
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack {
+                            Text(coursePct[i].0).font(.subheadline).foregroundColor(.white)
+                            Spacer()
+                            Text("\(coursePct[i].1)/\(coursePct[i].2) (\(coursePct[i].3)%)")
+                                .font(.caption).foregroundStyle(.white.opacity(0.6))
+                        }
+                        ProgressView(value: Double(coursePct[i].3), total: 100)
+                            .tint(coursePct[i].3 >= 100 ? .green : accent)
+                    }
+                }
+                Button { loadPct() } label: {
+                    Label("刷新进度", systemImage: "arrow.clockwise").font(.caption)
+                }.buttonStyle(JellyPress())
+            }
+        }
+    }
+
+    private func fetchCourses() {
+        msg = "获取课程中..."
+        postForm("/courses", ["u": xxtUser, "p": xxtPass]) { data in
+            guard let d = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let list = d["courses"] as? [[String: Any]] else {
+                DispatchQueue.main.async { msg = "获取失败" }
+                return
+            }
+            DispatchQueue.main.async {
+                courses = list.map { (String($0["id"] as? String ?? ""), $0["name"] as? String ?? "", false) }
+                msg = courses.isEmpty ? "没有课程" : "已加载 \(courses.count) 门课, 勾选后启动"
+            }
+        }
+    }
+
+    private func start() {
+        let sel = courses.filter { $0.2 }.map { $0.0 }.joined(separator: ",")
+        msg = "启动中..."
+        postForm("/start", ["u": xxtUser, "p": xxtPass, "l": sel,
+                            "s": "2.0", "loop": loopMode ? "1" : "0", "name": "loop"]) { data in
+            let text = String(data: data, encoding: .utf8) ?? ""
+            DispatchQueue.main.async {
+                msg = text.contains("已启动") ? "✅ 任务已启动" : text
+                loadPct()
+            }
+        }
+    }
+
+    private func loadPct() {
+        guard !xxtUser.isEmpty, !xxtPass.isEmpty else { return }
+        let base = server.trimmingCharacters(in: .whitespacesAndNewlines)
+        let q = "?u=\(xxtUser.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")&p=\(xxtPass.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")"
+        guard let url = URL(string: base + "/progress/pct" + q) else { return }
+        URLSession.shared.dataTask(with: url) { data, _, _ in
+            guard let data = data,
+                  let d = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let list = d["courses"] as? [[String: Any]] else { return }
+            DispatchQueue.main.async {
+                coursePct = list.map { ($0["name"] as? String ?? "", $0["done"] as? Int ?? 0,
+                                        $0["total"] as? Int ?? 0, $0["pct"] as? Int ?? 0) }
+            }
+        }.resume()
+    }
+
+    private func postForm(_ path: String, _ fields: [String: String], done: @escaping (Data) -> Void) {
+        let base = server.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: base + path) else { return }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        let body = fields.map { "\($0.key)=\($0.value.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")" }.joined(separator: "&")
+        req.httpBody = body.data(using: .utf8)
+        URLSession.shared.dataTask(with: req) { data, _, err in
+            DispatchQueue.main.async {
+                if let err = err { msg = "失败: \(err.localizedDescription)" }
+                else if let data = data { done(data) }
+            }
+        }.resume()
     }
 
     // 服务器卡片
@@ -279,7 +431,6 @@ struct ContentView: View {
         }
         .preferredColorScheme(.dark)
         .presentationDetents([.medium])
-        .presentationCornerRadius(30)
         .jellyAppear(delay: 0.05)
     }
 
