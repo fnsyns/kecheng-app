@@ -99,6 +99,7 @@ struct ContentView: View {
     @State private var coursePct: [(String, Int, Int, Int)] = [] // (name, done, total, pct)
     @State private var msg = ""
     @State private var savedAccounts: [SavedAccount] = []
+    @State private var tab = 0
 
     private var accent: Color {
         AccentTheme(rawValue: accentRaw)?.color ?? .blue
@@ -126,7 +127,6 @@ struct ContentView: View {
                                 if !tasks.isEmpty { overviewCard }
                                 if !coursePct.isEmpty { pctCard }
                                 logCard
-                                accountCard
                             }
                         }
                         .padding(.horizontal, 30)
@@ -141,7 +141,6 @@ struct ContentView: View {
                             if !tasks.isEmpty { overviewCard }
                             if !coursePct.isEmpty { pctCard }
                             logCard
-                            accountCard
                         }
                         .padding(.horizontal, 18)
                     }
@@ -169,6 +168,58 @@ struct ContentView: View {
             .onAppear {
                 loadAccounts()
                 startAutoRefresh()
+            }
+        }
+    }
+
+    // 底部标签: 刷课 / 账号管理
+    var body: some View {
+        TabView(selection: $tab) {
+            consoleView
+                .tabItem { Label("刷课", systemImage: "play.circle.fill") }
+                .tag(0)
+            accountView
+                .tabItem { Label("账号管理", systemImage: "person.crop.circle.fill") }
+                .tag(1)
+        }
+        .tint(accent)
+        .preferredColorScheme(.dark)
+    }
+
+    // 账号管理页(独立页)
+    var accountView: some View {
+        NavigationStack {
+            ZStack {
+                Color(red: 0.04, green: 0.05, blue: 0.08).ignoresSafeArea()
+                RadialGradient(colors: [accent.opacity(0.4), .clear],
+                               center: .top, startRadius: 20, endRadius: 500)
+                    .ignoresSafeArea()
+                ScrollView {
+                    VStack(spacing: 18) {
+                        accountCard
+                        tipsCard
+                    }
+                    .padding(.horizontal, hSize == .regular ? 30 : 18)
+                    .frame(maxWidth: hSize == .regular ? 640 : .infinity)
+                    .frame(maxWidth: .infinity)
+                    .padding(.bottom, 30)
+                }
+            }
+            .navigationTitle("账号管理")
+            .navigationBarTitleDisplayMode(.inline)
+            .preferredColorScheme(.dark)
+        }
+    }
+
+    // 使用说明卡
+    private var tipsCard: some View {
+        GlassCard(accent: accent) {
+            VStack(alignment: .leading, spacing: 8) {
+                Label("使用说明", systemImage: "lightbulb.fill")
+                    .font(.caption).foregroundStyle(accent)
+                Text("1. 在「刷课」页填学习通手机号密码\n2. 点「保存当前账号」存到这里\n3. 多个账号点「使用」一键切换\n4. 切换后去「刷课」页启动任务")
+                    .font(.caption).foregroundStyle(.white.opacity(0.7))
+                    .lineSpacing(4)
             }
         }
     }
