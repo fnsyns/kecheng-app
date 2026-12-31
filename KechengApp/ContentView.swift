@@ -178,6 +178,7 @@ struct ContentView: View {
             }
         }
         .onChange(of: server) { v in UserDefaults.standard.set(v, forKey: "server") }
+        .jellyAppear(delay: 0)
     }
 
     // 概览卡片
@@ -203,6 +204,7 @@ struct ContentView: View {
                 }
             }
         }
+        .jellyAppear(delay: 0.12)
     }
 
     private func metric(_ icon: String, _ label: String, _ value: Int) -> some View {
@@ -227,6 +229,7 @@ struct ContentView: View {
                     .textSelection(.enabled)
             }
         }
+        .jellyAppear(delay: 0.22)
     }
 
     // 设置面板: 主题色
@@ -277,6 +280,7 @@ struct ContentView: View {
         .preferredColorScheme(.dark)
         .presentationDetents([.medium])
         .presentationCornerRadius(30)
+        .jellyAppear(delay: 0.05)
     }
 
     // 数据加载
@@ -328,6 +332,36 @@ struct ContentView: View {
     }
 }
 
+
+// MARK: - 果冻动效
+struct JellyAppear: ViewModifier {
+    @State private var shown = false
+    var delay: Double = 0
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(shown ? 1 : 0.86)
+            .opacity(shown ? 1 : 0)
+            .onAppear {
+                withAnimation(.spring(response: 0.5, dampingFraction: 0.55).delay(delay)) {
+                    shown = true
+                }
+            }
+    }
+}
+
+struct JellyPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.92 : 1)
+            .animation(.spring(response: 0.28, dampingFraction: 0.45), value: configuration.isPressed)
+    }
+}
+
+extension View {
+    func jellyAppear(delay: Double = 0) -> modifier(JellyAppear(delay: delay))
+}
+
 // MARK: - 玻璃按钮样式
 struct GlassButtonStyle: ButtonStyle {
     var accent: Color
@@ -345,7 +379,7 @@ struct GlassButtonStyle: ButtonStyle {
                             .stroke(.white.opacity(0.25), lineWidth: 1)
                     )
             )
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.92 : 1)
+            .animation(.spring(response: 0.32, dampingFraction: 0.45), value: configuration.isPressed)
     }
 }
