@@ -12,6 +12,7 @@ targets:
       base:
         TARGETED_DEVICE_FAMILY: "1,2"
         SUPPORTS_IPAD: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
       path: KechengApp/Info.plist
       properties:

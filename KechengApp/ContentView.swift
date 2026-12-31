@@ -64,6 +64,11 @@ struct GlassCard<Content: View>: View {
 }
 
 // MARK: - 数据模型
+struct SavedAccount: Codable {
+    let user: String
+    let pass: String
+}
+
 struct TaskInfo: Codable {
     let name: String
     let chapter: String?
@@ -93,6 +98,7 @@ struct ContentView: View {
     @State private var courses: [(String, String, Bool)] = []   // (id, name, selected)
     @State private var coursePct: [(String, Int, Int, Int)] = [] // (name, done, total, pct)
     @State private var msg = ""
+    @State private var savedAccounts: [SavedAccount] = []
 
     private var accent: Color {
         AccentTheme(rawValue: accentRaw)?.color ?? .blue
@@ -120,6 +126,7 @@ struct ContentView: View {
                                 if !tasks.isEmpty { overviewCard }
                                 if !coursePct.isEmpty { pctCard }
                                 logCard
+                                accountCard
                             }
                         }
                         .padding(.horizontal, 30)
@@ -134,15 +141,21 @@ struct ContentView: View {
                             if !tasks.isEmpty { overviewCard }
                             if !coursePct.isEmpty { pctCard }
                             logCard
+                            accountCard
                         }
                         .padding(.horizontal, 18)
                     }
                     .padding(.bottom, 30)
                 }
             }
-            .navigationTitle("刷课助手")
-            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text("🎓 刷课助手")
+                        .font(.headline)
+                        .foregroundStyle(
+                            LinearGradient(colors: [.white, accent],
+                                           startPoint: .leading, endPoint: .trailing))
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showSettings = true } label: {
                         Image(systemName: "paintpalette.fill")
@@ -150,11 +163,95 @@ struct ContentView: View {
                     }
                 }
             }
+            .navigationBarTitleDisplayMode(.inline)
             .preferredColorScheme(.dark)
             .sheet(isPresented: $showSettings) { settingsSheet }
+            .onAppear {
+                loadAccounts()
+                startAutoRefresh()
+            }
         }
     }
 
+
+
+    // 账号管理卡
+    private var accountCard: some View {
+        GlassCard(accent: accent) {
+            VStack(alignment: .leading, spacing: 12) {
+                Label("账号管理", systemImage: "person.crop.circle.fill")
+                    .font(.caption).foregroundStyle(accent)
+                if savedAccounts.isEmpty {
+                    Text("暂无保存的账号, 点击下方保存")
+                        .font(.caption).foregroundStyle(.white.opacity(0.45))
+                }
+                ForEach(savedAccounts.indices, id: \.self) { i in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(savedAccounts[i].user).font(.subheadline).foregroundColor(.white)
+                            Text("已保存密码").font(.caption2).foregroundStyle(.white.opacity(0.45))
+                        }
+                        Spacer()
+                        Button {
+                            xxtUser = savedAccounts[i].user
+                            xxtPass = savedAccounts[i].pass
+                            msg = "已切换到 \(savedAccounts[i].user)"
+                        } label: {
+                            Text("使用").font(.caption).foregroundColor(.white)
+                                .padding(.horizontal, 14).padding(.vertical, 6)
+                        }
+                        .buttonStyle(GlassButtonStyle(accent: accent, primary: true))
+                        Button {
+                            savedAccounts.remove(at: i)
+                            saveAccounts()
+                        } label: {
+                            Image(systemName: "trash.fill")
+                                .foregroundColor(.red.opacity(0.9))
+                        }
+                    }
+                }
+                Button {
+                    guard !xxtUser.isEmpty, !xxtPass.isEmpty else {
+                        msg = "先填手机号和密码再保存"; return
+                    }
+                    if !savedAccounts.contains(where: { $0.user == xxtUser }) {
+                        savedAccounts.append(SavedAccount(user: xxtUser, pass: xxtPass))
+                        saveAccounts()
+                        msg = "已保存账号 \(xxtUser)"
+                    } else {
+                        msg = "该账号已存在"
+                    }
+                } label: {
+                    Label("保存当前账号", systemImage: "plus.circle.fill")
+                        .frame(maxWidth: .infinity).padding(.vertical, 8)
+                }
+                .buttonStyle(GlassButtonStyle(accent: accent, primary: false))
+            }
+        }
+    }
+
+    private func loadAccounts() {
+        if let data = UserDefaults.standard.data(forKey: "savedAccounts"),
+           let list = try? JSONDecoder().decode([SavedAccount].self, from: data) {
+            savedAccounts = list
+        }
+    }
+
+    private func saveAccounts() {
+        if let data = try? JSONEncoder().encode(savedAccounts) {
+            UserDefaults.standard.set(data, forKey: "savedAccounts")
+        }
+    }
+
+    private func startAutoRefresh() {
+        // 进度: 3秒; 课程百分比: 12秒
+        Timer.scheduledTimer(withTimeInterval: 3.0, repeats: true) { _ in
+            if !loading { load(silent: true) }
+        }
+        Timer.scheduledTimer(withTimeInterval: 12.0, repeats: true) { _ in
+            loadPct()
+        }
+    }
 
     // 登录卡
     private var loginCard: some View {
@@ -208,11 +305,13 @@ struct ContentView: View {
                 }
 
                 Button { start() } label: {
-                    Label("🚀 启动任务", systemImage: "rocket.fill")
-                        .frame(maxWidth: .infinity).padding(.vertical, 12)
+                    Label("启动任务", systemImage: "rocket.fill")
+                        .font(.system(size: 16, weight: .bold))
+                        .frame(maxWidth: .infinity).padding(.vertical, 14)
                 }
                 .buttonStyle(GlassButtonStyle(accent: accent, primary: true))
                 .disabled(xxtUser.isEmpty || xxtPass.isEmpty)
+                .opacity(xxtUser.isEmpty || xxtPass.isEmpty ? 0.5 : 1)
 
                 if !msg.isEmpty { Text(msg).font(.caption).foregroundStyle(accent) }
             }
@@ -451,15 +550,17 @@ struct ContentView: View {
     }
 
     // 数据加载
-    private func load() {
-        loading = true
-        status = "加载中..."
+    private func load(silent: Bool = false) {
+        if !silent {
+            loading = true
+            status = "加载中..."
         let base = server.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: base + "/progress/json") else {
             status = "地址不对"; loading = false; return
         }
+        }
         URLSession.shared.dataTask(with: url) { data, _, err in
-            defer { DispatchQueue.main.async { loading = false } }
+            defer { DispatchQueue.main.async { if !silent { loading = false } } }
             guard let data = data, err == nil else {
                 DispatchQueue.main.async { status = "连接失败: \(err!.localizedDescription)" }
                 return
