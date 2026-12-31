@@ -49,17 +49,75 @@ struct GlassCard<Content: View>: View {
             .background(
                 RoundedRectangle(cornerRadius: 26, style: .continuous)
                     .fill(.ultraThinMaterial)
+                    // 层1: 顶部镜面高光(玻璃反光)
+                    .overlay(
+                        LinearGradient(colors: [.white.opacity(0.14), .white.opacity(0.0)],
+                                       startPoint: .top, endPoint: .center)
+                            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                            .allowsHitTesting(false)
+                    )
+                    // 层2: 左上角高光斑(镜面反射点)
+                    .overlay(
+                        Ellipse()
+                            .fill(LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0.0)],
+                                                 startPoint: .top, endPoint: .bottom))
+                            .frame(width: 150, height: 60)
+                            .blur(radius: 18)
+                            .offset(x: -70, y: -85)
+                            .allowsHitTesting(false)
+                    )
+                    // 层3: 折射外描边(亮)
                     .overlay(
                         RoundedRectangle(cornerRadius: 26, style: .continuous)
                             .stroke(
-                                LinearGradient(
-                                    colors: [.white.opacity(0.35), .white.opacity(0.06)],
-                                    startPoint: .topLeading, endPoint: .bottomTrailing
-                                ), lineWidth: 1
+                                LinearGradient(colors: [.white.opacity(0.5), .white.opacity(0.08), accent.opacity(0.25)],
+                                               startPoint: .topLeading, endPoint: .bottomTrailing),
+                                lineWidth: 1.2
                             )
                     )
-                    .shadow(color: accent.opacity(0.25), radius: 18, y: 8)
+                    // 层4: 内侧暗边(玻璃厚度感)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 25, style: .continuous)
+                            .stroke(Color.black.opacity(0.18), lineWidth: 0.5)
+                            .blur(radius: 0.5)
+                    )
+                    .shadow(color: accent.opacity(0.30), radius: 20, y: 10)
+                    .shadow(color: .black.opacity(0.25), radius: 6, y: 2)
             )
+    }
+}
+
+
+// MARK: - 环境流光背景(光斑缓慢漂移)
+struct AmbientBackground: View {
+    var accent: Color
+    @State private var drift = false
+
+    var body: some View {
+        ZStack {
+            Color(red: 0.04, green: 0.05, blue: 0.08)
+                .ignoresSafeArea()
+            // 主光斑(右上)
+            RadialGradient(colors: [accent.opacity(0.45), .clear],
+                           center: .topLeading, startRadius: 20, endRadius: 500)
+                .ignoresSafeArea()
+            // 副光斑(左下, 缓慢漂移)
+            RadialGradient(colors: [accent.opacity(0.22), .clear],
+                           center: .bottomTrailing, startRadius: 50, endRadius: 450)
+                .ignoresSafeArea()
+                .offset(x: drift ? 60 : -60, y: drift ? -40 : 40)
+            // 第三光斑(中央微光)
+            RadialGradient(colors: [Color.purple.opacity(0.12), .clear],
+                           center: .center, startRadius: 10, endRadius: 400)
+                .ignoresSafeArea()
+                .scaleEffect(drift ? 1.15 : 0.95)
+                .offset(x: drift ? -50 : 50)
+        }
+        .onAppear {
+            withAnimation(.easeInOut(duration: 8).repeatForever(autoreverses: true)) {
+                drift = true
+            }
+        }
     }
 }
 
@@ -117,15 +175,7 @@ struct ContentView: View {
     var consoleView: some View {
         NavigationView {
             ZStack {
-                // 液态玻璃背景: 深色底 + 主题色光斑
-                Color(red: 0.04, green: 0.05, blue: 0.08)
-                    .ignoresSafeArea()
-                RadialGradient(colors: [accent.opacity(0.45), .clear],
-                               center: .topLeading, startRadius: 20, endRadius: 500)
-                    .ignoresSafeArea()
-                RadialGradient(colors: [accent.opacity(0.18), .clear],
-                               center: .bottomTrailing, startRadius: 50, endRadius: 450)
-                    .ignoresSafeArea()
+                AmbientBackground(accent: accent)
 
                 ScrollView {
                     Group {
@@ -188,18 +238,20 @@ struct ContentView: View {
     // 底部液态玻璃标签栏
     var body: some View {
         ZStack {
-            // 两个页面都保留(切走不清空状态)
-            consoleView
-                .opacity(tab == 0 ? 1 : 0)
-                .allowsHitTesting(tab == 0)
-                .scaleEffect(tab == 0 ? 1 : 0.98)
-            accountView
-                .opacity(tab == 1 ? 1 : 0)
-                .allowsHitTesting(tab == 1)
-                .scaleEffect(tab == 1 ? 1 : 0.98)
+            if tab == 0 {
+                consoleView
+                    .transition(.asymmetric(
+                        insertion: .move(edge: .leading).combined(with: .opacity),
+                        removal: .opacity))
+            } else {
+                accountView
+                    .transition(.asymmetric(
+                        insertion: .move(edge: .trailing).combined(with: .opacity),
+                        removal: .opacity))
+            }
         }
-        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: tab)
-        .overlay(alignment: .bottom) { glassTabBar }
+        .animation(.spring(response: 0.45, dampingFraction: 0.85), value: tab)
+        .overlay(glassTabBar, alignment: .bottom)
         .preferredColorScheme(.dark)
     }
 
@@ -259,10 +311,7 @@ struct ContentView: View {
     var accountView: some View {
         NavigationView {
             ZStack {
-                Color(red: 0.04, green: 0.05, blue: 0.08).ignoresSafeArea()
-                RadialGradient(colors: [accent.opacity(0.4), .clear],
-                               center: .top, startRadius: 20, endRadius: 500)
-                    .ignoresSafeArea()
+                AmbientBackground(accent: accent)
                 ScrollView {
                     VStack(spacing: 18) {
                         accountCard
