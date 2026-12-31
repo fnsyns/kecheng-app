@@ -1,5 +1,64 @@
 import SwiftUI
 
+// MARK: - 主题色
+enum AccentTheme: String, CaseIterable, Identifiable {
+    case blue, purple, pink, orange, green, teal, indigo, mint
+
+    var id: String { rawValue }
+
+    var color: Color {
+        switch self {
+        case .blue: return Color(red: 0.25, green: 0.55, blue: 1.00)
+        case .purple: return Color(red: 0.62, green: 0.40, blue: 0.95)
+        case .pink: return Color(red: 1.00, green: 0.35, blue: 0.60)
+        case .orange: return Color(red: 1.00, green: 0.55, blue: 0.25)
+        case .green: return Color(red: 0.25, green: 0.80, blue: 0.45)
+        case .teal: return Color(red: 0.15, green: 0.75, blue: 0.80)
+        case .indigo: return Color(red: 0.45, green: 0.45, blue: 0.95)
+        case .mint: return Color(red: 0.40, green: 0.90, blue: 0.75)
+        }
+    }
+
+    var name: String {
+        switch self {
+        case .blue: return "海蓝"
+        case .purple: return "星紫"
+        case .pink: return "樱粉"
+        case .orange: return "暖橙"
+        case .green: return "青绿"
+        case .teal: return "湖蓝绿"
+        case .indigo: return "靛蓝"
+        case .mint: return "薄荷"
+        }
+    }
+}
+
+// MARK: - 液态玻璃卡片
+struct GlassCard<Content: View>: View {
+    @ViewBuilder var content: Content
+    var accent: Color
+
+    var body: some View {
+        content
+            .padding(20)
+            .background(
+                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 26, style: .continuous)
+                            .stroke(
+                                LinearGradient(
+                                    colors: [.white.opacity(0.35), .white.opacity(0.06)],
+                                    startPoint: .topLeading, endPoint: .bottomTrailing
+                                ), lineWidth: 1
+                            )
+                    )
+                    .shadow(color: accent.opacity(0.25), radius: 18, y: 8)
+            )
+    }
+}
+
+// MARK: - 数据模型
 struct TaskInfo: Codable {
     let name: String
     let chapter: String?
@@ -14,54 +73,199 @@ struct ProgressResponse: Codable {
     let tasks: [TaskInfo]?
 }
 
+// MARK: - 主界面
 struct ContentView: View {
-    @State private var server = UserDefaults.standard.string(forKey: "server") ?? "http://192.168.1.100:8003"
+    @AppStorage("server") private var server = "http://192.168.1.100:8003"
+    @AppStorage("accent") private var accentRaw = "blue"
     @State private var status = "点击「刷新」查看进度"
     @State private var loading = false
-    @State private var firstName = ""
+    @State private var tasks: [TaskInfo] = []
+    @State private var showSettings = false
+
+    private var accent: Color {
+        AccentTheme(rawValue: accentRaw)?.color ?? .blue
+    }
 
     var body: some View {
-        NavigationView {
-            VStack(alignment: .leading, spacing: 12) {
-                TextField("服务器地址 (http://IP:8003)", text: $server)
-                    .textFieldStyle(.roundedBorder)
-                    .autocapitalization(.none)
-                    .autocorrectionDisabled()
-                    .onChange(of: server) { v in UserDefaults.standard.set(v, forKey: "server") }
-
-                HStack {
-                    Button { load() } label: {
-                        Label("刷新", systemImage: "arrow.clockwise")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(loading)
-
-                    Button { stop() } label: {
-                        Label("停止", systemImage: "stop.fill")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(.red)
-                    .disabled(loading)
-                }
-
-                if !firstName.isEmpty {
-                    Text("当前任务: \(firstName)").font(.headline)
-                }
+        NavigationStack {
+            ZStack {
+                // 液态玻璃背景: 深色底 + 主题色光斑
+                Color(red: 0.04, green: 0.05, blue: 0.08)
+                    .ignoresSafeArea()
+                RadialGradient(colors: [accent.opacity(0.45), .clear],
+                               center: .topLeading, startRadius: 20, endRadius: 500)
+                    .ignoresSafeArea()
+                RadialGradient(colors: [accent.opacity(0.18), .clear],
+                               center: .bottomTrailing, startRadius: 50, endRadius: 450)
+                    .ignoresSafeArea()
 
                 ScrollView {
-                    Text(status)
-                        .font(.system(size: 13, design: .monospaced))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
+                    VStack(spacing: 18) {
+                        serverCard
+                        if !tasks.isEmpty { overviewCard }
+                        logCard
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.bottom, 30)
                 }
             }
-            .padding()
-            .navigationTitle("🎓 刷课助手")
+            .navigationTitle("刷课助手")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showSettings = true } label: {
+                        Image(systemName: "paintpalette.fill")
+                            .foregroundStyle(accent)
+                    }
+                }
+            }
+            .preferredColorScheme(.dark)
+            .sheet(isPresented: $showSettings) { settingsSheet }
         }
     }
 
+    // 服务器卡片
+    private var serverCard: some View {
+        GlassCard(accent: accent) {
+            VStack(alignment: .leading, spacing: 12) {
+                Label("服务器", systemImage: "server.rack")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.6))
+                TextField("http://IP:8003", text: $server)
+                    .textFieldStyle(.plain)
+                    .font(.system(.body, design: .monospaced))
+                    .foregroundColor(.white)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .padding(12)
+                    .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+
+                HStack(spacing: 12) {
+                    Button { load() } label: {
+                        HStack {
+                            if loading { ProgressView().tint(.white) }
+                            else { Image(systemName: "arrow.clockwise") }
+                            Text("刷新")
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                    }
+                    .buttonStyle(GlassButtonStyle(accent: accent, primary: true))
+                    .disabled(loading)
+
+                    Button { stop() } label: {
+                        HStack { Image(systemName: "stop.fill"); Text("停止") }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                    }
+                    .buttonStyle(GlassButtonStyle(accent: accent, primary: false))
+                    .disabled(loading)
+                }
+            }
+        }
+        .onChange(of: server) { v in UserDefaults.standard.set(v, forKey: "server") }
+    }
+
+    // 概览卡片
+    private var overviewCard: some View {
+        GlassCard(accent: accent) {
+            VStack(alignment: .leading, spacing: 14) {
+                if let t = tasks.first {
+                    HStack {
+                        Circle().fill(accent).frame(width: 9, height: 9)
+                        Text(t.name).font(.headline).foregroundColor(.white)
+                        Spacer()
+                        Text("运行中").font(.caption).foregroundStyle(accent)
+                    }
+                    if let c = t.chapter {
+                        Label(c, systemImage: "book.fill")
+                            .font(.subheadline).foregroundStyle(.white.opacity(0.75))
+                    }
+                    HStack(spacing: 0) {
+                        metric("💬", "讨论", t.discuss ?? 0)
+                        metric("✏️", "测验", t.quiz ?? 0)
+                        metric("🗳", "投票", t.vote ?? 0)
+                    }
+                }
+            }
+        }
+    }
+
+    private func metric(_ icon: String, _ label: String, _ value: Int) -> some View {
+        VStack(spacing: 4) {
+            Text(icon).font(.title3)
+            Text("\(value)").font(.title2.bold()).foregroundColor(.white)
+            Text(label).font(.caption2).foregroundStyle(.white.opacity(0.55))
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    // 日志卡片
+    private var logCard: some View {
+        GlassCard(accent: accent) {
+            VStack(alignment: .leading, spacing: 8) {
+                Label("实时动态", systemImage: "bolt.fill")
+                    .font(.caption).foregroundStyle(accent)
+                Text(status)
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+            }
+        }
+    }
+
+    // 设置面板: 主题色
+    private var settingsSheet: some View {
+        NavigationStack {
+            VStack(spacing: 20) {
+                Text("主题色")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 18) {
+                    ForEach(AccentTheme.allCases) { theme in
+                        Button {
+                            withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) {
+                                accentRaw = theme.rawValue
+                            }
+                        } label: {
+                            VStack(spacing: 6) {
+                                ZStack {
+                                    Circle()
+                                        .fill(theme.color)
+                                        .frame(width: 52, height: 52)
+                                        .overlay(Circle().stroke(.white.opacity(0.3), lineWidth: 1))
+                                    if accentRaw == theme.rawValue {
+                                        Image(systemName: "checkmark")
+                                            .foregroundColor(.white).bold()
+                                    }
+                                }
+                                Text(theme.name).font(.caption2)
+                                    .foregroundColor(.white.opacity(0.7))
+                            }
+                        }
+                    }
+                }
+
+                Spacer()
+                Text("液态玻璃 · 主题跟随即时生效")
+                    .font(.caption2).foregroundStyle(.white.opacity(0.4))
+            }
+            .padding(22)
+            .background(Color(red: 0.08, green: 0.09, blue: 0.12).ignoresSafeArea())
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("完成") { showSettings = false }
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+        .presentationDetents([.medium])
+        .presentationCornerRadius(30)
+    }
+
+    // 数据加载
     private func load() {
         loading = true
         status = "加载中..."
@@ -76,18 +280,18 @@ struct ContentView: View {
                 return
             }
             if let d = try? JSONDecoder().decode(ProgressResponse.self, from: data) {
-                let tasks = d.tasks ?? []
+                let list = d.tasks ?? []
                 var lines: [String] = []
-                for t in tasks {
+                for t in list {
                     lines.append("📱 \(t.name)")
-                    if let c = t.chapter { lines.append("   📖 \(c)") }
-                    lines.append("   💬讨论 \(t.discuss ?? 0) · ✏️测验 \(t.quiz ?? 0) · 🗳投票 \(t.vote ?? 0)")
-                    if let l = t.last { lines.append("   \(l)") }
+                    if let c = t.chapter { lines.append("📖 \(c)") }
+                    lines.append("💬\(t.discuss ?? 0) ✏️\(t.quiz ?? 0) 🗳\(t.vote ?? 0)")
+                    if let l = t.last { lines.append(l) }
                     lines.append("")
                 }
                 DispatchQueue.main.async {
-                    firstName = tasks.first?.name ?? ""
-                    status = tasks.isEmpty ? "暂无运行中的任务" : lines.joined(separator: "\n")
+                    tasks = list
+                    status = list.isEmpty ? "暂无运行中的任务" : lines.joined(separator: "\n")
                 }
             } else {
                 DispatchQueue.main.async { status = "数据解析失败" }
@@ -98,7 +302,7 @@ struct ContentView: View {
     private func stop() {
         loading = true
         let base = server.trimmingCharacters(in: .whitespacesAndNewlines)
-        let name = firstName.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        let name = tasks.first?.name.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
         guard let url = URL(string: "\(base)/stop?name=\(name)") else { loading = false; return }
         URLSession.shared.dataTask(with: url) { data, _, _ in
             DispatchQueue.main.async {
@@ -107,5 +311,27 @@ struct ContentView: View {
                 load()
             }
         }.resume()
+    }
+}
+
+// MARK: - 玻璃按钮样式
+struct GlassButtonStyle: ButtonStyle {
+    var accent: Color
+    var primary: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundColor(primary ? .white : .white.opacity(0.85))
+            .background(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(primary ? AnyShapeStyle(accent.gradient) : AnyShapeStyle(.white.opacity(0.10)))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .stroke(.white.opacity(0.25), lineWidth: 1)
+                    )
+            )
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: configuration.isPressed)
     }
 }
