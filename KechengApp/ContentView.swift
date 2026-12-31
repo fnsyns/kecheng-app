@@ -100,6 +100,7 @@ struct ContentView: View {
     @State private var msg = ""
     @State private var savedAccounts: [SavedAccount] = []
     @State private var tab = 0
+    @Namespace private var tabNS
 
     private var accent: Color {
         AccentTheme(rawValue: accentRaw)?.color ?? .blue
@@ -172,18 +173,71 @@ struct ContentView: View {
         }
     }
 
-    // 底部标签: 刷课 / 账号管理
+    // 底部液态玻璃标签栏
     var body: some View {
-        TabView(selection: $tab) {
+        ZStack {
+            // 两个页面都保留(切走不清空状态)
             consoleView
-                .tabItem { Label("刷课", systemImage: "play.circle.fill") }
-                .tag(0)
+                .opacity(tab == 0 ? 1 : 0)
+                .allowsHitTesting(tab == 0)
+                .scaleEffect(tab == 0 ? 1 : 0.98)
             accountView
-                .tabItem { Label("账号管理", systemImage: "person.crop.circle.fill") }
-                .tag(1)
+                .opacity(tab == 1 ? 1 : 0)
+                .allowsHitTesting(tab == 1)
+                .scaleEffect(tab == 1 ? 1 : 0.98)
         }
-        .tint(accent)
+        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: tab)
+        .overlay(alignment: .bottom) { glassTabBar }
         .preferredColorScheme(.dark)
+    }
+
+    // 液态玻璃标签栏(滑动高亮块)
+    var glassTabBar: some View {
+        HStack(spacing: 0) {
+            tabItemButton(0, "刷课", "play.circle.fill")
+            tabItemButton(1, "账号管理", "person.crop.circle.fill")
+        }
+        .padding(6)
+        .background(
+            RoundedRectangle(cornerRadius: 30, style: .continuous)
+                .fill(.ultraThinMaterial)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 30, style: .continuous)
+                        .stroke(
+                            LinearGradient(colors: [.white.opacity(0.4), .white.opacity(0.08)],
+                                           startPoint: .top, endPoint: .bottom),
+                            lineWidth: 1)
+                )
+                .shadow(color: .black.opacity(0.35), radius: 16, y: 6)
+        )
+        .padding(.horizontal, 60)
+        .padding(.bottom, 12)
+    }
+
+    func tabItemButton(_ idx: Int, _ title: String, _ icon: String) -> some View {
+        Button {
+            withAnimation(.spring(response: 0.42, dampingFraction: 0.72)) { tab = idx }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: icon).font(.system(size: 15))
+                if tab == idx {
+                    Text(title).font(.system(size: 14, weight: .semibold))
+                        .transition(.scale.combined(with: .opacity))
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+            .foregroundStyle(tab == idx ? .white : .white.opacity(0.45))
+            .background {
+                if tab == idx {
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .fill(accent.gradient)
+                        .shadow(color: accent.opacity(0.5), radius: 8, y: 3)
+                        .matchedGeometryEffect(id: "tabpill", in: tabNS)
+                }
+            }
+        }
+        .buttonStyle(.plain)
     }
 
     // 账号管理页(独立页)
@@ -627,8 +681,13 @@ struct ContentView: View {
                     lines.append("")
                 }
                 DispatchQueue.main.async {
-                    tasks = list
-                    status = list.isEmpty ? "暂无运行中的任务" : lines.joined(separator: "\n")
+                    // 数据没变就不重绘(防卡顿)
+                    let oldSig = tasks.map { "\($0.name)|\($0.discuss ?? 0)|\($0.quiz ?? 0)" }.joined()
+                    let newSig = list.map { "\($0.name)|\($0.discuss ?? 0)|\($0.quiz ?? 0)" }.joined()
+                    if oldSig != newSig {
+                        tasks = list
+                        status = list.isEmpty ? "暂无运行中的任务" : lines.joined(separator: "\n")
+                    }
                 }
             } else {
                 DispatchQueue.main.async { status = "数据解析失败" }
