@@ -109,7 +109,7 @@ struct ContentView: View {
         AccentTheme(rawValue: accentRaw)?.color ?? .blue
     }
 
-    var body: some View {
+    var consoleView: some View {
         NavigationStack {
             ZStack {
                 // 液态玻璃背景: 深色底 + 主题色光斑
