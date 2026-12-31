@@ -100,6 +100,9 @@ struct ContentView: View {
     @State private var msg = ""
     @State private var savedAccounts: [SavedAccount] = []
     @State private var tab = 0
+    @State private var acctProgress: [String: (Int, Int, Int)] = [:]   // user -> (done, total, pct)
+    @State private var acctRunning: [String: Bool] = [:]               // user -> 是否有任务运行
+    @State private var selectedAccount: String? = nil                  // 点开的账号(看详情)
     @Namespace private var tabNS
 
     private var accent: Color {
@@ -216,7 +219,10 @@ struct ContentView: View {
 
     func tabItemButton(_ idx: Int, _ title: String, _ icon: String) -> some View {
         Button {
-            withAnimation(.spring(response: 0.42, dampingFraction: 0.72)) { tab = idx }
+            withAnimation(.spring(response: 0.42, dampingFraction: 0.72)) {
+                tab = idx
+                if idx == 1 { refreshAllAcctProgress() }
+            }
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: icon).font(.system(size: 15))
@@ -280,40 +286,88 @@ struct ContentView: View {
 
 
 
-    // 账号管理卡
+    // 账号管理卡(带实时进度, 点击看详情)
     private var accountCard: some View {
         GlassCard(accent: accent) {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 14) {
                 Label("账号管理", systemImage: "person.crop.circle.fill")
                     .font(.caption).foregroundStyle(accent)
                 if savedAccounts.isEmpty {
-                    Text("暂无保存的账号, 点击下方保存")
+                    Text("暂无保存的账号, 填好账密后点「保存当前账号」")
                         .font(.caption).foregroundStyle(.white.opacity(0.45))
                 }
                 ForEach(savedAccounts.indices, id: \.self) { i in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(savedAccounts[i].user).font(.subheadline).foregroundColor(.white)
-                            Text("已保存密码").font(.caption2).foregroundStyle(.white.opacity(0.45))
-                        }
-                        Spacer()
+                    let user = savedAccounts[i].user
+                    let prog = acctProgress[user]
+                    let running = acctRunning[user] == true
+                    VStack(alignment: .leading, spacing: 8) {
+                        // 账号行(点击展开详情)
                         Button {
-                            xxtUser = savedAccounts[i].user
-                            xxtPass = savedAccounts[i].pass
-                            msg = "已切换到 \(savedAccounts[i].user)"
+                            withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
+                                selectedAccount = selectedAccount == user ? nil : user
+                            }
+                            if selectedAccount != user { loadPctFor(user, savedAccounts[i].pass) }
                         } label: {
-                            Text("使用").font(.caption).foregroundColor(.white)
-                                .padding(.horizontal, 14).padding(.vertical, 6)
+                            HStack(spacing: 10) {
+                                // 状态圆点(呼吸动画)
+                                Circle()
+                                    .fill(running ? Color.green : Color.gray.opacity(0.5))
+                                    .frame(width: 9, height: 9)
+                                    .shadow(color: running ? .green : .clear, radius: 4)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(user).font(.subheadline).foregroundColor(.white)
+                                    Text(running ? "运行中" : (prog != nil ? "已停止" : "未运行"))
+                                        .font(.caption2)
+                                        .foregroundStyle(running ? Color.green : .white.opacity(0.45))
+                                }
+                                Spacer()
+                                // 百分比
+                                if let p = prog {
+                                    Text("\(p.2)%").font(.headline).foregroundStyle(accent)
+                                }
+                                Image(systemName: selectedAccount == user ? "chevron.up" : "chevron.down")
+                                    .font(.caption).foregroundStyle(.white.opacity(0.4))
+                            }
                         }
-                        .buttonStyle(GlassButtonStyle(accent: accent, primary: true))
-                        Button {
-                            savedAccounts.remove(at: i)
-                            saveAccounts()
-                        } label: {
-                            Image(systemName: "trash.fill")
-                                .foregroundColor(.red.opacity(0.9))
+                        .buttonStyle(.plain)
+
+                        // 进度条(有数据就显示)
+                        if let p = prog {
+                            ProgressView(value: Double(p.2), total: 100)
+                                .tint(p.2 >= 100 ? .green : accent)
+                            Text("\(p.0)/\(p.1) 章节")
+                                .font(.caption2).foregroundStyle(.white.opacity(0.5))
+                        }
+
+                        // 展开的详情(操作按钮)
+                        if selectedAccount == user {
+                            HStack(spacing: 10) {
+                                Button {
+                                    xxtUser = user
+                                    xxtPass = savedAccounts[i].pass
+                                    tab = 0
+                                    msg = "已切换到 \(user), 去刷课页启动"
+                                } label: {
+                                    Label("切换使用", systemImage: "arrow.uturn.left")
+                                        .font(.caption).foregroundColor(.white)
+                                        .frame(maxWidth: .infinity).padding(.vertical, 8)
+                                }
+                                .buttonStyle(GlassButtonStyle(accent: accent, primary: true))
+                                Button {
+                                    savedAccounts.remove(at: i)
+                                    saveAccounts()
+                                } label: {
+                                    Image(systemName: "trash.fill")
+                                        .foregroundColor(.white)
+                                        .padding(.horizontal, 16).padding(.vertical, 8)
+                                }
+                                .buttonStyle(GlassButtonStyle(accent: accent, primary: false, customColor: Color(red: 0.95, green: 0.25, blue: 0.30)))
+                            }
+                            .transition(.move(edge: .top).combined(with: .opacity))
                         }
                     }
+                    .padding(12)
+                    .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 16))
                 }
                 Button {
                     guard !xxtUser.isEmpty, !xxtPass.isEmpty else {
@@ -333,6 +387,53 @@ struct ContentView: View {
                 .buttonStyle(GlassButtonStyle(accent: accent, primary: false))
             }
         }
+        .onAppear { refreshAllAcctProgress() }
+    }
+
+    // 刷新所有账号的进度(串行, 每个账号查一次)
+    private func refreshAllAcctProgress() {
+        for acct in savedAccounts {
+            loadPctFor(acct.user, acct.pass)
+            checkRunning(acct.user, acct.pass)
+        }
+    }
+
+    // 查单账号进度
+    private func loadPctFor(_ user: String, _ pass: String) {
+        let base = server.trimmingCharacters(in: .whitespacesAndNewlines)
+        let q = "?u=\(user.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")&p=\(pass.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")"
+        guard let url = URL(string: base + "/progress/pct" + q) else { return }
+        URLSession.shared.dataTask(with: url) { data, _, _ in
+            guard let data = data,
+                  let d = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let list = d["courses"] as? [[String: Any]] else { return }
+            // 汇总: 所有课程章节加权
+            var done = 0, total = 0
+            for c in list {
+                done += c["done"] as? Int ?? 0
+                total += c["total"] as? Int ?? 0
+            }
+            let pct = total > 0 ? done * 100 / total : 0
+            DispatchQueue.main.async {
+                acctProgress[user] = (done, total, pct)
+            }
+        }.resume()
+    }
+
+    // 检查账号是否有任务在跑(看 /progress/json)
+    private func checkRunning(_ user: String, _ pass: String) {
+        let base = server.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: base + "/progress/json") else { return }
+        URLSession.shared.dataTask(with: url) { data, _, _ in
+            guard let data = data,
+                  let d = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let tasks = d["tasks"] as? [[String: Any]] else { return }
+            // 任务名是任务名(如 loop), 无法直接对账号 —— 用登录接口不行, 简化: 有任务就算运行
+            let running = !tasks.isEmpty
+            DispatchQueue.main.async {
+                acctRunning[user] = running
+            }
+        }.resume()
     }
 
     private func loadAccounts() {
@@ -355,6 +456,10 @@ struct ContentView: View {
         }
         Timer.scheduledTimer(withTimeInterval: 12.0, repeats: true) { _ in
             loadPct()
+        }
+        // 账号页: 每 8 秒刷新所有账号进度+运行状态
+        Timer.scheduledTimer(withTimeInterval: 8.0, repeats: true) { _ in
+            if tab == 1 { refreshAllAcctProgress() }
         }
     }
 
