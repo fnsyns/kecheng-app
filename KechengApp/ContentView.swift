@@ -240,14 +240,10 @@ struct ContentView: View {
         ZStack {
             if tab == 0 {
                 consoleView
-                    .transition(.asymmetric(
-                        insertion: .move(edge: .leading).combined(with: .opacity),
-                        removal: .opacity))
+                    .transition(.opacity)
             } else {
                 accountView
-                    .transition(.asymmetric(
-                        insertion: .move(edge: .trailing).combined(with: .opacity),
-                        removal: .opacity))
+                    .transition(.opacity)
             }
         }
         .animation(.spring(response: 0.45, dampingFraction: 0.85), value: tab)
