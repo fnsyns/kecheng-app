@@ -173,7 +173,7 @@ struct ContentView: View {
     }
 
     var consoleView: some View {
-        NavigationView {
+        NavigationStack {
             ZStack {
                 AmbientBackground(accent: accent)
 
@@ -272,6 +272,8 @@ struct ContentView: View {
         )
         .padding(.horizontal, 60)
         .padding(.bottom, 12)
+        .frame(maxWidth: 420)
+        .frame(maxWidth: .infinity)
     }
 
     func tabItemButton(_ idx: Int, _ title: String, _ icon: String) -> some View {
@@ -305,7 +307,7 @@ struct ContentView: View {
 
     // 账号管理页(独立页)
     var accountView: some View {
-        NavigationView {
+        NavigationStack {
             ZStack {
                 AmbientBackground(accent: accent)
                 ScrollView {
@@ -901,7 +903,7 @@ struct ContentView: View {
 
     // 设置面板: 主题色
     private var settingsSheet: some View {
-        NavigationView {
+        NavigationStack {
             VStack(spacing: 20) {
                 Text("主题色")
                     .font(.headline)
