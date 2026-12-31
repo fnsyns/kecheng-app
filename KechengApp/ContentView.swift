@@ -75,6 +75,7 @@ struct ProgressResponse: Codable {
 
 // MARK: - 主界面
 struct ContentView: View {
+    @Environment(\.horizontalSizeClass) private var hSize
     @AppStorage("server") private var server = "http://192.168.1.100:8003"
     @AppStorage("accent") private var accentRaw = "blue"
     @State private var status = "点击「刷新」查看进度"
@@ -100,12 +101,25 @@ struct ContentView: View {
                     .ignoresSafeArea()
 
                 ScrollView {
-                    VStack(spacing: 18) {
-                        serverCard
-                        if !tasks.isEmpty { overviewCard }
-                        logCard
+                    Group {
+                        if hSize == .regular {
+                            // iPad: 居中双列布局
+                            HStack(alignment: .top, spacing: 18) {
+                                VStack(spacing: 18) { serverCard; overviewCard }
+                                VStack(spacing: 18) { logCard }
+                            }
+                        } else {
+                            // iPhone: 单列
+                            VStack(spacing: 18) {
+                                serverCard
+                                if !tasks.isEmpty { overviewCard }
+                                logCard
+                            }
+                        }
                     }
-                    .padding(.horizontal, 18)
+                    .padding(.horizontal, hSize == .regular ? 32 : 18)
+                    .frame(maxWidth: hSize == .regular ? 760 : .infinity)
+                    .frame(maxWidth: .infinity)
                     .padding(.bottom, 30)
                 }
             }
