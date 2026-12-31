@@ -1,0 +1,17 @@
+name: KechengApp
+options:
+  bundleIdPrefix: com.kecheng
+  deploymentTarget:
+    iOS: "15.0"
+targets:
+  KechengApp:
+    type: application
+    platform: iOS
+    sources: [KechengApp]
+    info:
+      path: KechengApp/Info.plist
+      properties:
+        CFBundleDisplayName: 刷课助手
+        UILaunchScreen: {}
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
