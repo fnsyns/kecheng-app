@@ -359,7 +359,9 @@ struct JellyPress: ButtonStyle {
 }
 
 extension View {
-    func jellyAppear(delay: Double = 0) -> modifier(JellyAppear(delay: delay))
+    func jellyAppear(delay: Double = 0) -> some View {
+        modifier(JellyAppear(delay: delay))
+    }
 }
 
 // MARK: - 玻璃按钮样式
