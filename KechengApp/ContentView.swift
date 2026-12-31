@@ -100,6 +100,11 @@ struct ContentView: View {
     @State private var msg = ""
     @State private var savedAccounts: [SavedAccount] = []
     @State private var tab = 0
+    @State private var icveAccounts: [String] = []
+    @State private var icveAcct = ""
+    @State private var icveFunc = "speed"
+    @State private var icveCourses: [(Int, String, String, Bool)] = []
+    @State private var icveMsg = ""
     @State private var acctProgress: [String: (Int, Int, Int)] = [:]   // user -> (done, total, pct)
     @State private var acctRunning: [String: Bool] = [:]               // user -> 是否有任务运行
     @State private var selectedAccount: String? = nil                  // 点开的账号(看详情)
@@ -128,7 +133,7 @@ struct ContentView: View {
                             // iPad: 双列布局(全部卡片)
                             HStack(alignment: .top, spacing: 18) {
                                 VStack(spacing: 18) { loginCard; serverCard }
-                                VStack(spacing: 18) { startCard
+                                VStack(spacing: 18) { icveCard; startCard
                                     if !tasks.isEmpty { overviewCard }
                                     if !coursePct.isEmpty { pctCard }
                                     logCard
@@ -140,6 +145,7 @@ struct ContentView: View {
                             // iPhone: 单列
                             VStack(spacing: 18) {
                                 loginCard
+                                icveCard
                                 serverCard
                                 startCard
                                 if !tasks.isEmpty { overviewCard }
@@ -174,6 +180,7 @@ struct ContentView: View {
             .onAppear {
                 loadAccounts()
                 startAutoRefresh()
+                fetchIcveAccounts()
             }
         }
     }
@@ -462,6 +469,142 @@ struct ContentView: View {
         // 账号页: 每 8 秒刷新所有账号进度+运行状态
         Timer.scheduledTimer(withTimeInterval: 8.0, repeats: true) { _ in
             if tab == 1 { refreshAllAcctProgress() }
+        }
+    }
+
+
+    // 智慧职教卡
+    private var icveCard: some View {
+        GlassCard(accent: accent) {
+            VStack(alignment: .leading, spacing: 12) {
+                Label("智慧职教", systemImage: "briefcase.fill")
+                    .font(.caption).foregroundStyle(accent)
+
+                if icveAccounts.isEmpty {
+                    Text("无保存账号(先在 UTM 终端登录一次)")
+                        .font(.caption).foregroundStyle(.white.opacity(0.45))
+                } else {
+                    // 账号选择
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(icveAccounts, id: \.self) { a in
+                                Button {
+                                    icveAcct = a
+                                    fetchIcveCourses()
+                                } label: {
+                                    Text(a)
+                                        .font(.caption).foregroundColor(.white)
+                                        .padding(.horizontal, 12).padding(.vertical, 6)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 14)
+                                                .fill(icveAcct == a ? AnyShapeStyle(accent) : AnyShapeStyle(.white.opacity(0.12)))
+                                        )
+                                }
+                            }
+                        }
+                    }
+
+                    // 功能选项(4个)
+                    HStack(spacing: 8) {
+                        icveFuncBtn("speed", "🎯 刷课")
+                        icveFuncBtn("hang", "⏱ 挂时长")
+                        icveFuncBtn("sign", "✅ 签到")
+                        icveFuncBtn("delete", "🗑 删讨论")
+                    }
+
+                    // 课程列表
+                    if !icveCourses.isEmpty {
+                        ScrollView(.vertical, showsIndicators: false) {
+                            VStack(spacing: 0) {
+                                ForEach(icveCourses.indices, id: \.self) { i in
+                                    Button {
+                                        icveCourses[i].3.toggle()
+                                    } label: {
+                                        HStack {
+                                            Image(systemName: icveCourses[i].3 ? "checkmark.circle.fill" : "circle")
+                                                .foregroundColor(icveCourses[i].3 ? accent : .white.opacity(0.4))
+                                            Text("[\(icveCourses[i].2)] \(icveCourses[i].1)")
+                                                .font(.caption).foregroundColor(.white)
+                                            Spacer()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        .frame(maxHeight: 140)
+                    }
+
+                    Button { startIcve() } label: {
+                        Label("启动智慧职教任务", systemImage: "play.fill")
+                            .frame(maxWidth: .infinity).padding(.vertical, 10)
+                    }
+                    .buttonStyle(GlassButtonStyle(accent: accent, primary: true))
+                    .disabled(icveAcct.isEmpty)
+
+                    if !icveMsg.isEmpty { Text(icveMsg).font(.caption).foregroundStyle(accent) }
+                }
+            }
+        }
+    }
+
+    private func icveFuncBtn(_ f: String, _ label: String) -> some View {
+        Button {
+            icveFunc = f
+        } label: {
+            Text(label)
+                .font(.caption).foregroundColor(.white)
+                .padding(.horizontal, 10).padding(.vertical, 7)
+                .background(
+                    RoundedRectangle(cornerRadius: 14)
+                        .fill(icveFunc == f ? AnyShapeStyle(accent) : AnyShapeStyle(.white.opacity(0.12)))
+                )
+        }
+    }
+
+    private func fetchIcveAccounts() {
+        let base = server.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: base + "/icve/accounts") else { return }
+        URLSession.shared.dataTask(with: url) { data, _, _ in
+            guard let data = data,
+                  let d = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let list = d["accounts"] as? [String] else { return }
+            DispatchQueue.main.async {
+                icveAccounts = list
+                if icveAcct.isEmpty { icveAcct = list.first ?? "" }
+                if !icveAcct.isEmpty { fetchIcveCourses() }
+            }
+        }.resume()
+    }
+
+    private func fetchIcveCourses() {
+        let base = server.trimmingCharacters(in: .whitespacesAndNewlines)
+        let q = icveAcct.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        guard let url = URL(string: base + "/icve/courses?name=\(q)") else { return }
+        var req = URLRequest(url: url); req.timeoutInterval = 30
+        URLSession.shared.dataTask(with: req) { data, _, _ in
+            guard let data = data,
+                  let d = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let list = d["courses"] as? [[String: Any]] else { return }
+            DispatchQueue.main.async {
+                icveCourses = list.map { ($0["i"] as? Int ?? 0, $0["name"] as? String ?? "",
+                                          $0["type"] as? String ?? "", false) }
+            }
+        }.resume()
+    }
+
+    private func startIcve() {
+        let sel = icveCourses.filter { $0.3 }.map { String($0.0) }.joined(separator: ",")
+        icveMsg = "启动中..."
+        postForm("/icve/start", ["name": icveAcct, "func": icveFunc, "course": sel.isEmpty ? "." : sel]) { data in
+            let text = String(data: data, encoding: .utf8) ?? ""
+            DispatchQueue.main.async {
+                if let d = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let m = d["msg"] as? String {
+                    icveMsg = (d["ok"] as? Bool == true ? "✅ " : "❌ ") + m
+                } else {
+                    icveMsg = text
+                }
+            }
         }
     }
 
@@ -770,7 +913,9 @@ struct ContentView: View {
         guard let url = URL(string: base + "/progress/json") else {
             status = "地址不对"; loading = false; return
         }
-        URLSession.shared.dataTask(with: url) { data, _, err in
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 15
+        URLSession.shared.dataTask(with: req) { data, _, err in
             defer { DispatchQueue.main.async { if !silent { loading = false } } }
             guard let data = data, err == nil else {
                 DispatchQueue.main.async { status = "连接失败: \(err!.localizedDescription)" }
