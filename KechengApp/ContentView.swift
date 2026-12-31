@@ -110,7 +110,7 @@ struct ContentView: View {
     }
 
     var consoleView: some View {
-        NavigationStack {
+        NavigationView {
             ZStack {
                 // 液态玻璃背景: 深色底 + 主题色光斑
                 Color(red: 0.04, green: 0.05, blue: 0.08)
@@ -161,7 +161,7 @@ struct ContentView: View {
                             LinearGradient(colors: [.white, accent],
                                            startPoint: .leading, endPoint: .trailing))
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button { showSettings = true } label: {
                         Image(systemName: "paintpalette.fill")
                             .foregroundStyle(accent)
@@ -239,7 +239,7 @@ struct ContentView: View {
             .background {
                 if tab == idx {
                     RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .fill(accent.gradient)
+                        .fill(LinearGradient(colors: [accent, accent.opacity(0.75)], startPoint: .top, endPoint: .bottom))
                         .shadow(color: accent.opacity(0.5), radius: 8, y: 3)
                         .matchedGeometryEffect(id: "tabpill", in: tabNS)
                 }
@@ -250,7 +250,7 @@ struct ContentView: View {
 
     // 账号管理页(独立页)
     var accountView: some View {
-        NavigationStack {
+        NavigationView {
             ZStack {
                 Color(red: 0.04, green: 0.05, blue: 0.08).ignoresSafeArea()
                 RadialGradient(colors: [accent.opacity(0.4), .clear],
@@ -713,7 +713,7 @@ struct ContentView: View {
 
     // 设置面板: 主题色
     private var settingsSheet: some View {
-        NavigationStack {
+        NavigationView {
             VStack(spacing: 20) {
                 Text("主题色")
                     .font(.headline)
@@ -751,13 +751,12 @@ struct ContentView: View {
             .padding(22)
             .background(Color(red: 0.08, green: 0.09, blue: 0.12).ignoresSafeArea())
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button("完成") { showSettings = false }
                 }
             }
         }
         .preferredColorScheme(.dark)
-        .presentationDetents([.medium])
         .jellyAppear(delay: 0.05)
     }
 
@@ -857,8 +856,8 @@ struct GlassButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let bg: AnyShapeStyle = {
-            if let c = customColor { return AnyShapeStyle(c.gradient) }
-            return primary ? AnyShapeStyle(accent.gradient) : AnyShapeStyle(accent.opacity(0.35))
+            if let c = customColor { return AnyShapeStyle(LinearGradient(colors: [c, c.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing)) }
+            return primary ? AnyShapeStyle(LinearGradient(colors: [accent, accent.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing)) : AnyShapeStyle(accent.opacity(0.35))
         }()
         return configuration.label
             .font(.system(size: 15, weight: .semibold))

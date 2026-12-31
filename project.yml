@@ -2,7 +2,7 @@ name: KechengApp
 options:
   bundleIdPrefix: com.kecheng
   deploymentTarget:
-    iOS: "16.0"
+    iOS: "15.0"
 targets:
   KechengApp:
     type: application
