@@ -112,27 +112,31 @@ struct ContentView: View {
                     .ignoresSafeArea()
 
                 ScrollView {
-                    VStack(spacing: 18) { loginCard; startCard; if !coursePct.isEmpty { pctCard } }
-                    .jellyAppear(delay: 0.05)
-                    Group {
-                        if hSize == .regular {
-                            // iPad: 居中双列布局
-                            HStack(alignment: .top, spacing: 18) {
-                                VStack(spacing: 18) { serverCard; overviewCard }
-                                VStack(spacing: 18) { logCard }
-                            }
-                        } else {
-                            // iPhone: 单列
-                            VStack(spacing: 18) {
-                                serverCard
+                    if hSize == .regular {
+                        // iPad: 双列布局(全部卡片)
+                        HStack(alignment: .top, spacing: 18) {
+                            VStack(spacing: 18) { loginCard; serverCard }
+                            VStack(spacing: 18) { startCard
                                 if !tasks.isEmpty { overviewCard }
+                                if !coursePct.isEmpty { pctCard }
                                 logCard
                             }
                         }
+                        .padding(.horizontal, 30)
+                        .frame(maxWidth: 840)
+                        .frame(maxWidth: .infinity)
+                    } else {
+                        // iPhone: 单列
+                        VStack(spacing: 18) {
+                            loginCard
+                            serverCard
+                            startCard
+                            if !tasks.isEmpty { overviewCard }
+                            if !coursePct.isEmpty { pctCard }
+                            logCard
+                        }
+                        .padding(.horizontal, 18)
                     }
-                    .padding(.horizontal, hSize == .regular ? 32 : 18)
-                    .frame(maxWidth: hSize == .regular ? 760 : .infinity)
-                    .frame(maxWidth: .infinity)
                     .padding(.bottom, 30)
                 }
             }
@@ -175,9 +179,14 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Label("启动刷课", systemImage: "play.fill")
                     .font(.caption).foregroundStyle(accent)
-                Toggle(isOn: $loopMode) {
+                HStack {
                     Text("循环刷课(直到全部完成)").font(.subheadline).foregroundColor(.white)
-                }.tint(accent)
+                    Spacer()
+                    Toggle("", isOn: $loopMode)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .tint(accent)
+                }
 
                 Button { fetchCourses() } label: {
                     Label(courses.isEmpty ? "获取课程列表" : "重新获取", systemImage: "list.bullet")
@@ -229,8 +238,10 @@ struct ContentView: View {
                     }
                 }
                 Button { loadPct() } label: {
-                    Label("刷新进度", systemImage: "arrow.clockwise").font(.caption)
-                }.buttonStyle(JellyPress())
+                    Label("刷新进度", systemImage: "arrow.clockwise").font(.caption).foregroundColor(.white)
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                }
+                .buttonStyle(GlassButtonStyle(accent: accent, primary: true))
             }
         }
     }
@@ -329,7 +340,7 @@ struct ContentView: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 10)
                     }
-                    .buttonStyle(GlassButtonStyle(accent: accent, primary: false))
+                    .buttonStyle(GlassButtonStyle(accent: accent, primary: false, customColor: Color(red: 0.95, green: 0.25, blue: 0.30)))
                     .disabled(loading)
                 }
             }
@@ -524,18 +535,24 @@ extension View {
 struct GlassButtonStyle: ButtonStyle {
     var accent: Color
     var primary: Bool
+    var customColor: Color? = nil
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+        let bg: AnyShapeStyle = {
+            if let c = customColor { return AnyShapeStyle(c.gradient) }
+            return primary ? AnyShapeStyle(accent.gradient) : AnyShapeStyle(accent.opacity(0.35))
+        }()
+        return configuration.label
             .font(.system(size: 15, weight: .semibold))
-            .foregroundColor(primary ? .white : .white.opacity(0.85))
+            .foregroundColor(.white)
             .background(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(primary ? AnyShapeStyle(accent.gradient) : AnyShapeStyle(.white.opacity(0.10)))
+                    .fill(bg)
                     .overlay(
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .stroke(.white.opacity(0.25), lineWidth: 1)
+                            .stroke(.white.opacity(0.30), lineWidth: 1)
                     )
+                    .shadow(color: (customColor ?? accent).opacity(0.45), radius: 8, y: 3)
             )
             .scaleEffect(configuration.isPressed ? 0.92 : 1)
             .animation(.spring(response: 0.32, dampingFraction: 0.45), value: configuration.isPressed)
