@@ -123,31 +123,33 @@ struct ContentView: View {
                     .ignoresSafeArea()
 
                 ScrollView {
-                    if hSize == .regular {
-                        // iPad: 双列布局(全部卡片)
-                        HStack(alignment: .top, spacing: 18) {
-                            VStack(spacing: 18) { loginCard; serverCard }
-                            VStack(spacing: 18) { startCard
+                    Group {
+                        if hSize == .regular {
+                            // iPad: 双列布局(全部卡片)
+                            HStack(alignment: .top, spacing: 18) {
+                                VStack(spacing: 18) { loginCard; serverCard }
+                                VStack(spacing: 18) { startCard
+                                    if !tasks.isEmpty { overviewCard }
+                                    if !coursePct.isEmpty { pctCard }
+                                    logCard
+                                }
+                            }
+                            .padding(.horizontal, 30)
+                            .frame(maxWidth: 840)
+                        } else {
+                            // iPhone: 单列
+                            VStack(spacing: 18) {
+                                loginCard
+                                serverCard
+                                startCard
                                 if !tasks.isEmpty { overviewCard }
                                 if !coursePct.isEmpty { pctCard }
                                 logCard
                             }
+                            .padding(.horizontal, 18)
                         }
-                        .padding(.horizontal, 30)
-                        .frame(maxWidth: 840)
-                        .frame(maxWidth: .infinity)
-                    } else {
-                        // iPhone: 单列
-                        VStack(spacing: 18) {
-                            loginCard
-                            serverCard
-                            startCard
-                            if !tasks.isEmpty { overviewCard }
-                            if !coursePct.isEmpty { pctCard }
-                            logCard
-                        }
-                        .padding(.horizontal, 18)
                     }
+                    .frame(maxWidth: .infinity)
                     .padding(.bottom, 30)
                 }
             }
@@ -764,10 +766,10 @@ struct ContentView: View {
         if !silent {
             loading = true
             status = "加载中..."
+        }
         let base = server.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: base + "/progress/json") else {
             status = "地址不对"; loading = false; return
-        }
         }
         URLSession.shared.dataTask(with: url) { data, _, err in
             defer { DispatchQueue.main.async { if !silent { loading = false } } }
